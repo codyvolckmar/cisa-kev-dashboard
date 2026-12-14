@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive dashboard over CISA's Known Exploited Vulnerabilities catalog: 1,800+ CVEs confirmed exploited in the wild.">
+  <title>CISA KEV · Exploited Vulnerability Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 4 6v9c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V6L16 2Z' fill='%233ddbc4'/%3E%3Cpath d='m10.5 16 4 4 7.5-8' fill='none' stroke='%2308101f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip-link" href="#vulnerabilities">Skip to the vulnerability table</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="KEV dashboard home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 2 4 6v9c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V6L16 2Z" fill="currentColor"/>
+          <path d="m10.5 16 4 4 7.5-8" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-text">KEV<span>Dashboard</span></span>
+      </a>
+      <div class="topbar-actions">
+        <span id="source-pill" class="pill pill-muted" title="Catalog data source">loading</span>
+        <a class="text-link" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">cisa.gov <span aria-hidden="true">↗</span></a>
+        <button id="refresh-btn" class="btn btn-ghost" type="button" title="Fetch the latest catalog from CISA">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Refresh</span>
+        </button>
+        <button id="theme-btn" class="btn btn-icon" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript>
+      <div class="noscript">This dashboard needs JavaScript enabled to render the charts, filters, and catalog table. The raw data is available at <a href="/api/kev">/api/kev</a>.</div>
+    </noscript>
+    <section class="page-head">
+      <div class="page-head-copy">
+        <p class="eyebrow">CISA · Known Exploited Vulnerabilities</p>
+        <h1>Vulnerabilities exploited <span>in the wild</span></h1>
+        <p class="lede">
+          Every CVE that CISA has confirmed is being actively exploited, with federal
+          remediation deadlines, ransomware indicators, and weakness classes.
+        </p>
+      </div>
+      <div class="catalog-card" aria-label="Catalog metadata">
+        <div class="catalog-card-row">
+          <span>Catalog version</span><strong id="meta-version">—</strong>
+        </div>
+        <div class="catalog-card-row">
+          <span>Released</span><strong id="meta-released">—</strong>
+        </div>
+        <div class="catalog-card-row">
+          <span>Records</span><strong id="meta-count">—</strong>
+        </div>
+        <div class="catalog-card-row">
+          <span>Synced</span><strong id="meta-synced">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <div id="error-banner" class="error-banner" role="alert" hidden>
+      <div>
+        <strong>Could not load the catalog.</strong>
+        <span id="error-text">The server did not return any data.</span>
+      </div>
+      <button id="retry-btn" class="btn btn-ghost" type="button">Retry</button>
+    </div>
+
+    <section class="filters" aria-label="Filter vulnerabilities">
+      <div class="field field-search">
+        <label for="search-input">Search</label>
+        <div class="input-wrap">
+          <svg class="input-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="search-input" type="search" placeholder="CVE, vendor, product, weakness…" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="field">
+        <label for="vendor-input">Vendor</label>
+        <input id="vendor-input" list="vendor-list" placeholder="Any vendor" autocomplete="off" spellcheck="false">
+        <datalist id="vendor-list"></datalist>
+      </div>
+      <div class="field">
+        <label for="cwe-input">Weakness</label>
+        <input id="cwe-input" list="cwe-list" placeholder="Any CWE" autocomplete="off" spellcheck="false">
+        <datalist id="cwe-list"></datalist>
+      </div>
+      <div class="field">
+        <label for="year-select">Added in</label>
+        <select id="year-select"><option value="">All years</option></select>
+      </div>
+      <div class="field">
+        <label for="ransom-select">Ransomware</label>
+        <select id="ransom-select">
+          <option value="">Any</option>
+          <option value="Known">Known use</option>
+          <option value="Unknown">No known use</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="triage-select">Forensic triage</label>
+        <select id="triage-select">
+          <option value="">Any</option>
+          <option value="Yes">Required</option>
+          <option value="No">Not required</option>
+        </select>
+      </div>
+      <div class="field field-dates">
+        <label for="from-date">Added between</label>
+        <div class="date-range">
+          <input id="from-date" type="date" aria-label="Added on or after">
+          <span class="date-range-dash" aria-hidden="true">–</span>
+          <input id="to-date" type="date" aria-label="Added on or before">
+        </div>
+      </div>
+      <div class="filter-foot">
+        <p id="filter-summary" class="filter-summary" aria-live="polite">Loading catalog…</p>
+        <button id="reset-btn" class="btn btn-quiet" type="button">Reset filters</button>
+      </div>
+    </section>
+
+    <section class="kpis" aria-label="Catalog summary">
+      <article class="kpi">
+        <div class="kpi-head"><span class="kpi-label">In current view</span><span class="kpi-icon kpi-icon-blue" aria-hidden="true">◎</span></div>
+        <div class="kpi-value" id="kpi-total">—</div>
+        <div class="kpi-sub" id="kpi-total-sub">of 0 catalogued CVEs</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-head"><span class="kpi-label">Added · last 30 days</span><span class="kpi-icon kpi-icon-teal" aria-hidden="true">＋</span></div>
+        <div class="kpi-value" id="kpi-recent">—</div>
+        <div class="kpi-sub" id="kpi-recent-sub">since —</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-head"><span class="kpi-label">Ransomware-linked</span><span class="kpi-icon kpi-icon-amber" aria-hidden="true">⚠</span></div>
+        <div class="kpi-value" id="kpi-ransom">—</div>
+        <div class="kpi-sub" id="kpi-ransom-sub">— of current view</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-head"><span class="kpi-label">Vendors</span><span class="kpi-icon kpi-icon-violet" aria-hidden="true">▦</span></div>
+        <div class="kpi-value" id="kpi-vendors">—</div>
+        <div class="kpi-sub" id="kpi-vendors-sub">distinct vendors in view</div>
+      </article>
+    </section>
+
+    <section class="charts">
+      <article class="panel chart-timeline">
+        <div class="panel-head">
+          <div>
+            <h2>Catalog growth</h2>
+            <p class="panel-sub">CVEs added to KEV, split by known ransomware use</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Timeline grouping">
+            <button type="button" class="seg is-active" data-mode="monthly" aria-pressed="true">Monthly</button>
+            <button type="button" class="seg" data-mode="yearly" aria-pressed="false">Yearly</button>
+          </div>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch swatch-blue"></span>No known ransomware use</span>
+          <span class="legend-item"><span class="swatch swatch-amber"></span>Known ransomware use</span>
+        </div>
+        <div id="timeline-chart" class="chart chart-timeline-svg"></div>
+      </article>
+
+      <article class="panel panel-vendors">
+        <div class="panel-head">
+          <div>
+            <h2>Most affected vendors</h2>
+            <p class="panel-sub">Select a vendor to filter</p>
+          </div>
+        </div>
+        <div id="vendors-chart" class="hbar-chart"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Ransomware exposure</h2>
+            <p class="panel-sub">Known campaign use among current view</p>
+          </div>
+        </div>
+        <div id="ransom-chart" class="ransom-chart">
+          <div class="donut" id="ransom-donut" role="img" aria-label="Ransomware share">
+            <div class="donut-hole">
+              <span class="donut-value" id="ransom-pct">—</span>
+              <span class="donut-label">known use</span>
+            </div>
+          </div>
+          <ul class="donut-legend" id="ransom-legend"></ul>
+        </div>
+        <p class="triage-note" id="triage-note">—</p>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Weakness classes</h2>
+            <p class="panel-sub">Top CWEs, select to filter</p>
+          </div>
+        </div>
+        <div id="cwes-chart" class="hbar-chart"></div>
+      </article>
+    </section>
+
+    <section class="panel table-panel" id="vulnerabilities" aria-labelledby="table-title">
+      <div class="panel-head table-head">
+        <div>
+          <h2 id="table-title">Vulnerability catalog</h2>
+          <p class="panel-sub" id="table-sub">—</p>
+        </div>
+        <div class="table-actions">
+          <label class="page-size-label" for="page-size">Rows
+            <select id="page-size">
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+          <button id="export-btn" class="btn btn-ghost" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="table-scroll" tabindex="0" aria-label="Scrollable vulnerability table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" aria-sort="none"><button class="th-sort" data-key="cveID" type="button">CVE</button></th>
+              <th scope="col" aria-sort="none"><button class="th-sort" data-key="vulnerabilityName" type="button">Vulnerability</button></th>
+              <th scope="col" aria-sort="none"><button class="th-sort" data-key="knownRansomwareCampaignUse" type="button">Ransomware</button></th>
+              <th scope="col" aria-sort="descending"><button class="th-sort" data-key="dateAdded" type="button">Added</button></th>
+              <th scope="col" aria-sort="none"><button class="th-sort" data-key="dueDate" type="button">Due</button></th>
+              <th scope="col">Weakness</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"><tr class="empty-row"><td colspan="6">Loading catalog…</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <p class="pager-info" id="pager-info" aria-live="polite">—</p>
+        <div class="pager-controls">
+          <button class="btn btn-icon" id="first-page" type="button" aria-label="First page" title="First page">«</button>
+          <button class="btn btn-icon" id="prev-page" type="button" aria-label="Previous page" title="Previous page">‹</button>
+          <span id="page-label" class="page-label">1 / 1</span>
+          <button class="btn btn-icon" id="next-page" type="button" aria-label="Next page" title="Next page">›</button>
+          <button class="btn btn-icon" id="last-page" type="button" aria-label="Last page" title="Last page">»</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>Data: <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA Known Exploited Vulnerabilities catalog</a>. Reflects the feed as published; verify against source before remediation decisions.</p>
+      <p class="foot-meta">Server-cached catalog · <span id="foot-version">—</span></p>
+    </footer>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
